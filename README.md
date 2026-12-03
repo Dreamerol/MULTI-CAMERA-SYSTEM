@@ -7,7 +7,7 @@
 
 <a href="https://dreamerol.github.io/MIHAELA-KOSEVA-AI/">
   <img 
-    src="https://raw.githubusercontent.com/Dreamerol/MULTI-CAMERA-SYSTEM/f2f71a9308c31f1a332f96af0a8ee7bdfbdf61eb/MIHAELA%20KOSEVA%20-%20MULTI%20CAMERA.jpg"
+    src="https://raw.githubusercontent.com/Dreamerol/MULTI-CAMERA-SYSTEM/fc2c158a6a812838005e2fd049d2db1d44a0660c/MIHAELA%20KOSEVA%20-%20MULTI%20CAMERA.jpg"
     width="100%"
     alt="Mihaela Koseva (Михаела Косева), Sofia University (Софийски университет), Software Engineering, AI Engineer, Applied Machine Learning, Data Science, Software Engineer, Backend Engineer, REST APIs, Python, C++, Java, SQL, Mihaela Koseva (Михаела Косева), Sofia University (Софийски университет), Sofia "
   />
