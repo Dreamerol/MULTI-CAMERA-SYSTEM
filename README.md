@@ -1,100 +1,149 @@
-# 🎥 Multi-Camera System – Depth Estimation and Proximity Detection
+# 🎥 Multi-Camera Computer Vision System
 
-## 📌 1. Project Overview
+### Deep Learning-Based Depth Estimation, 3D Reconstruction & Real-Time Proximity Detection
 
-This project implements a **multi-camera computer vision system** combining deep learning and traditional computer vision techniques to estimate scene depth, track feature points, reconstruct 3D coordinates, and detect potentially dangerous objects located close to the cameras.
+## 📌 Project Overview
 
-The system processes multiple video streams in parallel using Python multithreading. A convolutional neural network predicts depth maps, while camera calibration parameters are used to reconstruct 3D points from tracked image features.
+A multi-camera computer vision system that integrates deep learning and classical computer vision techniques to estimate scene depth, track visual features, reconstruct 3D spatial coordinates, and identify potentially hazardous objects within a predefined proximity range.
 
-When an object is detected within a predefined distance threshold, an event is generated and communicated to all camera processing threads.
+The system processes multiple video streams concurrently using Python's multithreading capabilities. A convolutional neural network (CNN) predicts pixel-wise depth maps, while camera calibration parameters and optical flow techniques support feature tracking and 3D point reconstruction.
 
-## ✨ 2. Key Features
+Reconstructed spatial coordinates are used to calculate distances from individual cameras. When a point is detected within the configured **1-meter safety threshold**, the system generates a proximity event and communicates it across camera-processing threads through shared synchronization and event mechanisms.
 
-- 🎥 Multi-camera video processing
-- 🧠 CNN-based depth estimation
-- 🏗️ U-Net encoder-decoder architecture
-- 🔄 Experimental ConvLSTM architecture
-- 🎯 Feature point detection and tracking
-- 🌊 Lucas-Kanade Optical Flow
-- 🌐 Farneback Dense Optical Flow
-- 📐 3D point reconstruction using camera calibration
-- 📏 Euclidean distance calculation
-- 🚨 Proximity detection with a 1-meter threshold
-- ⚡ Parallel execution using Python threading
-- 📡 Shared event communication between cameras
+The project combines neural network architectures, geometric computer vision, optical flow, camera calibration, and concurrent video processing into a unified processing pipeline.
 
-## 🛠️ 3. Technologies
+---
 
-| Technology | Purpose |
-|---|---|
-| 🐍 Python | Main programming language |
-| 🔥 PyTorch | Deep learning and model training |
-| 👁️ OpenCV | Video processing and computer vision |
-| 🔢 NumPy | Numerical computations |
-| 📊 Matplotlib | Visualization |
-| 📂 h5py | Dataset loading |
-| ⚡ ThreadPoolExecutor | Parallel execution |
-| 📬 Python Queue | Inter-thread communication |
+## ✨ Key Features
 
-## 🏗️ 4. Project Architecture
+- 🎥 **Multi-Camera Processing** – Concurrent processing of multiple video streams.
+- 🧠 **Deep Learning-Based Depth Estimation** – CNN-based prediction of dense depth maps.
+- 🏗️ **U-Net Architecture** – Encoder-decoder network with convolutional layers and skip connections.
+- 🔬 **Experimental ConvLSTM Architecture** – Exploration of temporal feature modeling.
+- 🎯 **Feature Detection and Tracking** – Detection and tracking of visual feature points.
+- 🌊 **Optical Flow** – Sparse Lucas-Kanade and dense Farneback optical flow.
+- 📐 **3D Reconstruction** – Conversion of image coordinates into 3D spatial coordinates using camera intrinsics and estimated depth.
+- 📏 **Euclidean Distance Estimation** – Calculation of spatial distances from camera reference points.
+- 🚨 **Proximity Detection** – Detection events triggered by a configurable 1-meter threshold.
+- ⚡ **Concurrent Execution** – Parallel video processing using Python threading and `ThreadPoolExecutor`.
+- 📡 **Inter-Thread Communication** – Shared queues, synchronization barriers, and event signaling.
 
-The system follows a multi-stage processing pipeline:
+---
+
+## 🛠️ Technology Stack
+
+| Technology         | Application                                          |
+| ------------------ | ---------------------------------------------------- |
+| Python             | Core implementation                                  |
+| PyTorch            | Neural network development and training              |
+| OpenCV             | Image processing, feature tracking, and optical flow |
+| NumPy              | Numerical and geometric computations                 |
+| Matplotlib         | Data visualization                                   |
+| h5py               | Dataset loading and HDF5/MATLAB file access          |
+| ThreadPoolExecutor | Concurrent camera processing                         |
+| threading          | Thread synchronization and coordination              |
+| queue.Queue        | Inter-thread event communication                     |
+
+---
+
+## 🏗️ System Architecture
+
+The system follows a multi-stage computer vision pipeline, integrating independent camera streams into a shared detection and event-management mechanism.
 
 ```text
-                🎥 VIDEO INPUT
-                     |
-          +----------+----------+
-          |                     |
-       CAMERA 1              CAMERA 2
-          |                     |
-          v                     v
-    FRAME PROCESSING      FRAME PROCESSING
-          |                     |
-          +----------+----------+
-                     |
-                     v
-              🧠 DEPTH ESTIMATION
-                     |
-                     v
-              🎯 FEATURE TRACKING
-                     |
-                     v
-              📐 3D RECONSTRUCTION
-                     |
-                     v
-              📏 DISTANCE CALCULATION
-                     |
-                     v
-              🚨 PROXIMITY DETECTION
-                     |
-              Distance < 1m?
-                     |
-              +------+------+
-              |             |
-             YES            NO
-              |             |
-              v             v
-         EVENT QUEUE    CONTINUE
-              |
-              v
-       🛑 STOP ALL CAMERAS
+                    VIDEO INPUT
+                         |
+             +-----------+-----------+
+             |                       |
+          CAMERA 1                CAMERA 2
+             |                       |
+             v                       v
+       FRAME CAPTURE           FRAME CAPTURE
+             |                       |
+             v                       v
+       IMAGE PROCESSING        IMAGE PROCESSING
+             |                       |
+             +-----------+-----------+
+                         |
+                         v
+                  DEPTH ESTIMATION
+                         |
+                         v
+                  FEATURE TRACKING
+                         |
+                         v
+                   OPTICAL FLOW
+                         |
+                         v
+                  3D RECONSTRUCTION
+                         |
+                         v
+                 DISTANCE ESTIMATION
+                         |
+                         v
+                 PROXIMITY EVALUATION
+                         |
+                  Distance < 1m?
+                    /       \
+                  YES        NO
+                   |          |
+                   v          v
+              DETECTION    CONTINUE
+                EVENT
+                   |
+                   v
+             SHARED QUEUE
+                   |
+                   v
+            SHARED STOP EVENT
+                   |
+                   v
+          CAMERA THREAD COORDINATION
 ```
 
-## 🧠 5. Deep Learning Architecture
+### Processing Pipeline
 
-The project explores multiple neural network architectures for depth estimation.
+1. **Video Acquisition:** Individual camera streams continuously provide image frames.
+2. **Depth Estimation:** A trained CNN predicts depth maps from RGB input frames.
+3. **Feature Tracking:** Visual feature points are detected and tracked between consecutive frames.
+4. **Motion Estimation:** Optical flow algorithms estimate feature displacement.
+5. **3D Reconstruction:** Tracked image coordinates and depth estimates are transformed into camera-relative 3D coordinates.
+6. **Distance Calculation:** Euclidean distances are calculated for reconstructed points.
+7. **Proximity Evaluation:** Spatial points are evaluated against the configured safety threshold.
+8. **Event Communication:** Detection events are propagated through shared thread-coordination mechanisms.
 
-### 🏗️ U-Net
+---
 
-The U-Net architecture consists of three main components:
+## 🧠 Deep Learning Architecture
 
-- **Encoder:** Extracts spatial features using convolutional layers and max pooling.
-- **Bottleneck:** Processes high-level feature representations.
-- **Decoder:** Reconstructs spatial resolution using transposed convolutions.
+The project explores convolutional neural network architectures for dense depth-map prediction.
 
-Skip connections combine encoder and decoder features to preserve spatial information.
+### U-Net Encoder-Decoder Architecture
 
-### 💻 Model Implementation
+The primary depth estimation architecture follows the U-Net design, consisting of three principal components:
+
+**Encoder**
+
+- Extracts hierarchical spatial features from RGB images.
+- Uses convolutional layers and ReLU activations.
+- Applies max pooling to progressively reduce spatial resolution.
+
+**Bottleneck**
+
+- Processes high-level feature representations.
+- Captures deeper contextual information.
+
+**Decoder**
+
+- Reconstructs spatial resolution through transposed convolutions.
+- Combines encoder features through skip connections.
+- Produces a single-channel depth prediction map.
+
+Skip connections preserve spatial information and help recover fine-grained image details during reconstruction.
+
+### Model Implementation
+
+The main `DepthNet` implementation:
 
 ```python
 class DepthNet(nn.Module):
@@ -153,11 +202,8 @@ class DepthNet(nn.Module):
     def forward(self, x):
         out1 = self.encoder1(x)
 
-        out2 = self.pool1(out1)
-        out2 = self.encoder2(out2)
-
-        out3 = self.pool2(out2)
-        out3 = self.bottle(out3)
+        out2 = self.encoder2(self.pool1(out1))
+        out3 = self.bottle(self.pool2(out2))
 
         out = torch.cat([self.up1(out3), out2], dim=1)
         out = self.dec1(out)
@@ -168,17 +214,23 @@ class DepthNet(nn.Module):
         return self.final(out)
 ```
 
-### 🔬 Additional Architectures
+### Additional Architectures
 
-- `DepthNet1` – Basic encoder-decoder network.
-- `DepthNet2` – Lightweight CNN architecture.
-- `ConvLSTMCell` – Experimental recurrent convolutional architecture.
+The repository also contains additional experimental network implementations:
 
-## 📂 6. Dataset
+- `DepthNet1` – Basic encoder-decoder depth estimation network.
+- `DepthNet2` – Lightweight convolutional architecture.
+- `ConvLSTMCell` – Experimental recurrent convolutional module for temporal feature processing.
 
-The project uses the **NYU Depth V2** dataset.
+---
 
-The dataset is stored in MATLAB `.mat` format and accessed using `h5py`.
+## 📂 Dataset
+
+The project uses the **NYU Depth V2** dataset for depth estimation model development and training.
+
+The dataset contains RGB images paired with corresponding ground-truth depth maps and is accessed through MATLAB/HDF5-compatible data storage using `h5py`.
+
+### Dataset Loading
 
 ```python
 with h5py.File(file_path, "r") as f:
@@ -193,19 +245,28 @@ if images.max() > 1:
 
 ### Dataset Components
 
-| Component | Description |
-|---|---|
-| `images` | RGB images |
-| `depths` | Ground-truth depth maps |
+| Component | Description             |
+| --------- | ----------------------- |
+| `images`  | RGB input images        |
+| `depths`  | Ground-truth depth maps |
 
-## 🏋️ 7. Model Training
+---
 
-The implemented training function uses:
+## 🏋️ Model Training
 
-- **Loss function:** Mean Squared Error (MSE)
-- **Optimizer:** Adam
-- **Learning rate:** `0.0001`
-- **Training epochs:** `50`
+The depth estimation network is trained using supervised learning with ground-truth depth maps.
+
+### Training Configuration
+
+| Parameter       | Configuration            |
+| --------------- | ------------------------ |
+| Loss Function   | Mean Squared Error (MSE) |
+| Optimizer       | Adam                     |
+| Learning Rate   | `0.0001`                 |
+| Training Epochs | `50`                     |
+| Framework       | PyTorch                  |
+
+### Training Implementation
 
 ```python
 criterion = nn.MSELoss()
@@ -233,20 +294,31 @@ for epoch in range(50):
 
         total_loss += loss.item()
 
-    print(f"Epoch {epoch + 1}: {total_loss / len(images):.3f}")
+    print(
+        f"Epoch {epoch + 1}: "
+        f"{total_loss / len(images):.3f}"
+    )
 ```
 
-The model is saved using:
+### Model Serialization
+
+Trained model parameters are saved using PyTorch:
 
 ```python
 torch.save(model, model_path)
 ```
 
-## 🎯 8. Feature Tracking and Optical Flow
+---
 
-The system uses OpenCV to identify and track feature points between consecutive frames.
+## 🎯 Feature Detection and Optical Flow
+
+The system implements feature-based motion estimation using OpenCV.
+
+Feature points are detected in consecutive frames and tracked to estimate their displacement across the image plane.
 
 ### Good Features to Track
+
+The Shi-Tomasi corner detection algorithm identifies suitable visual features:
 
 ```python
 prevPts = cv2.goodFeaturesToTrack(
@@ -259,6 +331,8 @@ prevPts = cv2.goodFeaturesToTrack(
 
 ### Lucas-Kanade Optical Flow
 
+Sparse optical flow tracks individual feature points between consecutive frames.
+
 ```python
 nextPts, status, err = cv2.calcOpticalFlowPyrLK(
     prev,
@@ -268,9 +342,11 @@ nextPts, status, err = cv2.calcOpticalFlowPyrLK(
 )
 ```
 
-### Farneback Optical Flow
+The algorithm estimates the displacement of selected feature points, supporting temporal feature tracking and subsequent geometric reconstruction.
 
-Dense optical flow is also implemented to estimate pixel-level movement between consecutive frames.
+### Farneback Dense Optical Flow
+
+Dense optical flow estimates motion vectors for pixels across the image.
 
 ```python
 flow = cv2.calcOpticalFlowFarneback(
@@ -287,19 +363,38 @@ flow = cv2.calcOpticalFlowFarneback(
 )
 ```
 
-## 📐 9. 3D Point Reconstruction
+Both sparse and dense optical flow implementations provide complementary approaches to image motion estimation.
 
-Tracked 2D image points are transformed into 3D coordinates using the predicted depth map and camera calibration parameters.
+---
 
-The transformation is based on:
+## 📐 3D Reconstruction and Camera Geometry
 
-```python
-X = (x - cx) * Z / fx
-Y = (y - cy) * Z / fy
-Z = depthMap[0][0][x][y]
-```
+The system transforms 2D image coordinates into camera-relative 3D coordinates using depth estimates and intrinsic camera calibration parameters.
 
-The Euclidean distance is calculated as:
+Given a pixel coordinate ((x,y)), depth (Z), and camera intrinsic parameters, the corresponding 3D point is reconstructed as:
+
+[
+X = \frac{(x-c_x)Z}{f_x}
+]
+
+[
+Y = \frac{(y-c_y)Z}{f_y}
+]
+
+[
+Z = \text{DepthMap}(y,x)
+]
+
+Where:
+
+- (f_x, f_y) – Camera focal lengths.
+- (c_x, c_y) – Principal point coordinates.
+- (Z) – Estimated depth.
+- (X,Y,Z) – Reconstructed camera-relative spatial coordinates.
+
+### Euclidean Distance Calculation
+
+The spatial distance of each reconstructed point from the camera coordinate origin is calculated using the Euclidean norm:
 
 ```python
 distance = np.linalg.norm(
@@ -308,11 +403,19 @@ distance = np.linalg.norm(
 )
 ```
 
-The points are sorted according to their distance from the camera.
+The reconstructed points are then evaluated and sorted according to their spatial distance.
 
-## 🚨 10. Proximity Detection
+**Important:** The depth predictions must be appropriately calibrated or scaled into metric units for the 1-meter threshold to represent a physically meaningful distance.
 
-The system uses a distance threshold of **1 meter**.
+---
+
+## 🚨 Proximity Detection and Event Management
+
+The proximity detection mechanism evaluates reconstructed 3D points against a predefined distance threshold.
+
+The current implementation uses a **1-meter threshold**.
+
+### Detection Logic
 
 ```python
 if np.any(Edist < 1):
@@ -323,16 +426,23 @@ if np.any(Edist < 1):
     self.stop_event.set()
 ```
 
-When a close point is detected, the system:
+When a point falls within the configured proximity range:
 
-1. 🚨 Generates a detection message.
-2. 📬 Sends the message through the shared queue.
-3. 🛑 Activates the shared stopping event.
-4. 📡 Notifies the other camera processing threads through the shared event mechanism.
+1. A proximity detection event is generated.
+2. The event is published to a shared `queue.Queue`.
+3. A shared `threading.Event` is activated.
+4. Other camera-processing threads can observe the stopping signal.
+5. Camera processing can be coordinated through the shared event mechanism.
 
-## ⚡ 11. Multi-Camera Processing
+This architecture enables communication between independently executing camera-processing threads without requiring direct thread-to-thread interaction.
 
-Multiple camera streams are processed concurrently using Python threading.
+---
+
+## ⚡ Concurrent Multi-Camera Processing
+
+Multiple camera streams are processed concurrently using Python's `ThreadPoolExecutor` and synchronization primitives.
+
+### Thread Execution
 
 ```python
 gate_barrier = threading.Barrier(N)
@@ -345,16 +455,20 @@ with ThreadPoolExecutor(max_workers=N) as executor:
         )
 ```
 
-The implementation uses:
+### Concurrency Components
 
-- `ThreadPoolExecutor` for parallel execution.
-- `threading.Barrier` for frame synchronization.
-- `queue.Queue` for sharing detection messages.
-- `threading.Event` for communication between camera threads.
+| Component            | Responsibility                                |
+| -------------------- | --------------------------------------------- |
+| `ThreadPoolExecutor` | Executes camera-processing tasks concurrently |
+| `threading.Barrier`  | Synchronizes participating camera threads     |
+| `queue.Queue`        | Transfers detection messages between threads  |
+| `threading.Event`    | Communicates shared stopping signals          |
 
-Each camera has individual calibration parameters, while sharing the same trained model and event management mechanisms.
+Each camera maintains its own calibration parameters while sharing the trained depth estimation model and event-management infrastructure.
 
-## 📦 12. Installation
+---
+
+## 📦 Installation
 
 Clone the repository:
 
@@ -363,32 +477,37 @@ git clone <repository-url>
 cd MULTI-CAMERA-SYSTEM
 ```
 
-Install the dependencies:
+Install the required Python packages:
 
 ```bash
 pip install numpy opencv-python matplotlib torch h5py
 ```
 
-For GPU acceleration, install a PyTorch version compatible with your CUDA environment.
+For GPU acceleration, install a PyTorch distribution compatible with your CUDA version and hardware configuration.
 
-## ▶️ 13. Running the Project
+---
 
-Configure the following parameters in the main application:
+## ▶️ Running the Project
 
-- 🎥 Input video paths.
-- 🎬 Output video paths.
-- 🧠 Trained model checkpoint.
-- 📷 Camera calibration parameters.
+Before execution, configure the following parameters in the main application:
 
-Then execute:
+- Input video sources and camera paths.
+- Output video paths.
+- Trained depth estimation model checkpoint.
+- Camera intrinsic calibration parameters.
+- Dataset and model file locations.
+
+Run the application:
 
 ```bash
 python main.py
 ```
 
-> **Note:** The current implementation contains local file paths that need to be adapted to the target environment.
+> **Configuration Note:** The current implementation contains environment-specific local file paths. These should be updated to match the target execution environment before running the application.
 
-## 📁 14. Repository Structure
+---
+
+## 📁 Repository Structure
 
 ```text
 MULTI-CAMERA-SYSTEM/
@@ -401,20 +520,25 @@ MULTI-CAMERA-SYSTEM/
 ├── small_model.pth
 ├── trained_model.pth
 ├── video_reader.py
-├── ...
 │
 └── README.md
 ```
 
-## 🔮 15. Future Improvements
+---
 
-- 🎯 Improve depth estimation accuracy.
-- 🔄 Extend temporal modeling with ConvLSTM.
-- 📷 Support additional camera streams.
-- 📐 Improve 3D reconstruction.
-- 🚨 Enhance object tracking and proximity detection.
-- 📊 Add quantitative depth estimation evaluation.
-- ⚡ Optimize multi-threaded video processing.
+## 🔮 Future Development
+
+Potential areas for further development include:
+
+- Improving depth estimation accuracy and generalization.
+- Extending temporal modeling through ConvLSTM architectures.
+- Increasing the number of supported camera streams.
+- Incorporating multi-camera extrinsic calibration and coordinate alignment.
+- Improving 3D reconstruction accuracy and robustness.
+- Enhancing feature tracking under challenging visual conditions.
+- Adding quantitative depth estimation metrics and evaluation benchmarks.
+- Optimizing inference performance and GPU utilization.
+- Developing more robust proximity detection and event-management mechanisms.
 
 ---
 
@@ -422,7 +546,41 @@ MULTI-CAMERA-SYSTEM/
 
 **Under Development**
 
-More features, improvements, and documentation will be added as the project evolves.
+This project represents an ongoing exploration of deep learning, geometric computer vision, 3D scene understanding, and concurrent multi-camera processing.
+
+Additional functionality, performance improvements, and technical documentation will be introduced as development progresses.
+
+---
+
+\<div align="center">
+
+### ⭐ Explore More Projects
+
+Discover more software engineering, artificial intelligence, and machine learning projects:
+
+[**GitHub – Dreamerol**](https://github.com/Dreamerol)
+
+---
+
+**Mihaela Koseva (Михаела Косева)**
+
+Sofia University • Sofia, Bulgaria
+
+AI Engineer | Software Engineer | Applied Machine Learning | Deep Learning | Computer Vision
+
+[LinkedIn](https://www.linkedin.com/in/mihaela-koseva-software-engineer) · [GitHub](https://github.com/Dreamerol) · [Portfolio](https://github.com/Dreamerol/PORTFOLIO) · [Resume](https://github.com/Dreamerol/RESUME)
+
+© 2026 Mihaela Koseva. All rights reserved.
+
+\</div>
+
+---
+
+\<div align="center">
+
+\<a href="[https://dreamerol.github.io/MIHAELA-KOSEVA-AI/](https://dreamerol.github.io/MIHAELA-KOSEVA-AI/)" target="\_blank"> \<img src="[https://raw.githubusercontent.com/Dreamerol/CARDFOLIO/194ea60b35925673c3bc9d2712689009000d0bc0/MIHAELA%20KOSEVA%20CS%20dolen3.jpg](https://raw.githubusercontent.com/Dreamerol/CARDFOLIO/194ea60b35925673c3bc9d2712689009000d0bc0/MIHAELA%20KOSEVA%20CS%20dolen3.jpg)" width="100%" alt="Mihaela Koseva – AI and Software Engineering Portfolio"/> \</a>
+
+\</div>
 
 ---
 
