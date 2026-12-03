@@ -550,37 +550,7 @@ This project represents an ongoing exploration of deep learning, geometric compu
 
 Additional functionality, performance improvements, and technical documentation will be introduced as development progresses.
 
----
 
-\<div align="center">
-
-### ⭐ Explore More Projects
-
-Discover more software engineering, artificial intelligence, and machine learning projects:
-
-[**GitHub – Dreamerol**](https://github.com/Dreamerol)
-
----
-
-**Mihaela Koseva (Михаела Косева)**
-
-Sofia University • Sofia, Bulgaria
-
-AI Engineer | Software Engineer | Applied Machine Learning | Deep Learning | Computer Vision
-
-[LinkedIn](https://www.linkedin.com/in/mihaela-koseva-software-engineer) · [GitHub](https://github.com/Dreamerol) · [Portfolio](https://github.com/Dreamerol/PORTFOLIO) · [Resume](https://github.com/Dreamerol/RESUME)
-
-© 2026 Mihaela Koseva. All rights reserved.
-
-\</div>
-
----
-
-\<div align="center">
-
-\<a href="[https://dreamerol.github.io/MIHAELA-KOSEVA-AI/](https://dreamerol.github.io/MIHAELA-KOSEVA-AI/)" target="\_blank"> \<img src="[https://raw.githubusercontent.com/Dreamerol/CARDFOLIO/194ea60b35925673c3bc9d2712689009000d0bc0/MIHAELA%20KOSEVA%20CS%20dolen3.jpg](https://raw.githubusercontent.com/Dreamerol/CARDFOLIO/194ea60b35925673c3bc9d2712689009000d0bc0/MIHAELA%20KOSEVA%20CS%20dolen3.jpg)" width="100%" alt="Mihaela Koseva – AI and Software Engineering Portfolio"/> \</a>
-
-\</div>
 
 ---
 
