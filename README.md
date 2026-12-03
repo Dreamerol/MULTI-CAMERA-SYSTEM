@@ -194,3 +194,236 @@ if images.max() > 1:
 ### Dataset Components
 
 | Component | Description |
+|---|---|
+| `images` | RGB images |
+| `depths` | Ground-truth depth maps |
+
+## 🏋️ 7. Model Training
+
+The implemented training function uses:
+
+- **Loss function:** Mean Squared Error (MSE)
+- **Optimizer:** Adam
+- **Learning rate:** `0.0001`
+- **Training epochs:** `50`
+
+```python
+criterion = nn.MSELoss()
+
+optimizer = optim.Adam(
+    model.parameters(),
+    lr=0.0001
+)
+
+for epoch in range(50):
+    total_loss = 0.0
+
+    for x, y in zip(images, depths):
+        x = x.unsqueeze(0).to(device)
+        y = y.unsqueeze(0).to(device)
+
+        optimizer.zero_grad()
+
+        prediction = model(x)
+
+        loss = criterion(y, prediction)
+
+        loss.backward()
+        optimizer.step()
+
+        total_loss += loss.item()
+
+    print(f"Epoch {epoch + 1}: {total_loss / len(images):.3f}")
+```
+
+The model is saved using:
+
+```python
+torch.save(model, model_path)
+```
+
+## 🎯 8. Feature Tracking and Optical Flow
+
+The system uses OpenCV to identify and track feature points between consecutive frames.
+
+### Good Features to Track
+
+```python
+prevPts = cv2.goodFeaturesToTrack(
+    prev,
+    maxCorners=25,
+    qualityLevel=0.1,
+    minDistance=10
+)
+```
+
+### Lucas-Kanade Optical Flow
+
+```python
+nextPts, status, err = cv2.calcOpticalFlowPyrLK(
+    prev,
+    next,
+    prevPts,
+    None
+)
+```
+
+### Farneback Optical Flow
+
+Dense optical flow is also implemented to estimate pixel-level movement between consecutive frames.
+
+```python
+flow = cv2.calcOpticalFlowFarneback(
+    prev,
+    new,
+    None,
+    pyr_scale=0.5,
+    levels=4,
+    winsize=5,
+    iterations=100,
+    poly_n=3,
+    poly_sigma=1.2,
+    flags=0
+)
+```
+
+## 📐 9. 3D Point Reconstruction
+
+Tracked 2D image points are transformed into 3D coordinates using the predicted depth map and camera calibration parameters.
+
+The transformation is based on:
+
+```python
+X = (x - cx) * Z / fx
+Y = (y - cy) * Z / fy
+Z = depthMap[0][0][x][y]
+```
+
+The Euclidean distance is calculated as:
+
+```python
+distance = np.linalg.norm(
+    np.array(threeD_points),
+    axis=1
+)
+```
+
+The points are sorted according to their distance from the camera.
+
+## 🚨 10. Proximity Detection
+
+The system uses a distance threshold of **1 meter**.
+
+```python
+if np.any(Edist < 1):
+    self.eventQueue.put(
+        f"A close object to camera-{self.id}"
+    )
+
+    self.stop_event.set()
+```
+
+When a close point is detected, the system:
+
+1. 🚨 Generates a detection message.
+2. 📬 Sends the message through the shared queue.
+3. 🛑 Activates the shared stopping event.
+4. 📡 Notifies the other camera processing threads through the shared event mechanism.
+
+## ⚡ 11. Multi-Camera Processing
+
+Multiple camera streams are processed concurrently using Python threading.
+
+```python
+gate_barrier = threading.Barrier(N)
+
+with ThreadPoolExecutor(max_workers=N) as executor:
+    for i in range(N):
+        executor.submit(
+            self.defoggers[i].video_reader,
+            gate_barrier
+        )
+```
+
+The implementation uses:
+
+- `ThreadPoolExecutor` for parallel execution.
+- `threading.Barrier` for frame synchronization.
+- `queue.Queue` for sharing detection messages.
+- `threading.Event` for communication between camera threads.
+
+Each camera has individual calibration parameters, while sharing the same trained model and event management mechanisms.
+
+## 📦 12. Installation
+
+Clone the repository:
+
+```bash
+git clone <repository-url>
+cd MULTI-CAMERA-SYSTEM
+```
+
+Install the dependencies:
+
+```bash
+pip install numpy opencv-python matplotlib torch h5py
+```
+
+For GPU acceleration, install a PyTorch version compatible with your CUDA environment.
+
+## ▶️ 13. Running the Project
+
+Configure the following parameters in the main application:
+
+- 🎥 Input video paths.
+- 🎬 Output video paths.
+- 🧠 Trained model checkpoint.
+- 📷 Camera calibration parameters.
+
+Then execute:
+
+```bash
+python main.py
+```
+
+> **Note:** The current implementation contains local file paths that need to be adapted to the target environment.
+
+## 📁 14. Repository Structure
+
+```text
+MULTI-CAMERA-SYSTEM/
+│
+├── best_depth.py
+├── convLSTM.py
+├── dataLoader.py
+├── main.py
+├── metrics.py
+├── small_model.pth
+├── trained_model.pth
+├── video_reader.py
+├── ...
+│
+└── README.md
+```
+
+## 🔮 15. Future Improvements
+
+- 🎯 Improve depth estimation accuracy.
+- 🔄 Extend temporal modeling with ConvLSTM.
+- 📷 Support additional camera streams.
+- 📐 Improve 3D reconstruction.
+- 🚨 Enhance object tracking and proximity detection.
+- 📊 Add quantitative depth estimation evaluation.
+- ⚡ Optimize multi-threaded video processing.
+
+---
+
+## 🚧 Project Status
+
+**Under Development**
+
+More features, improvements, and documentation will be added as the project evolves.
+
+---
+
+⭐ If you find this project interesting, feel free to explore the repository and follow its development!
