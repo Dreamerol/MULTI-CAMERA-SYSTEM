@@ -159,7 +159,7 @@ alt="Mihaela Koseva (Михаела Косева) • Sofia University (Софи
 
 
 
-# 🎥 Multi-Camera Computer Vision System
+# 📹 Multi-Camera Computer Vision System
 
 ### Deep Learning-Based Depth Estimation, 3D Reconstruction & Real-Time Proximity Detection
 
