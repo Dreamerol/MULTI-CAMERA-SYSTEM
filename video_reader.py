@@ -1,44 +1,70 @@
-import numpy as np
-import cv2 
-import matplotlib.pyplot as plt
-import os
-from defogger import *
 from abc import ABC, abstractmethod
-import torch
-from models import DepthNet
-import queue
+import math
 import threading
-from concurrent.futures import ThreadPoolExecutor
+
+import cv2 
+import numpy as np
+import torch
+
+from defogger import Defogger
+
+THRESHOLD = 1.0 # meters
+MODEL_WIDTH, MODEL_HEIGHT = 640, 480 # the size of the NYU Depth V2 images the model was trained on
 
 def pointsCandidates(prev_frame, new_frame):
     prev = cv2.cvtColor(prev_frame, cv2.COLOR_BGR2GRAY)  
-    next = cv2.cvtColor(new_frame, cv2.COLOR_BGR2GRAY)  
+    new = cv2.cvtColor(new_frame, cv2.COLOR_BGR2GRAY)  
     prevPts = cv2.goodFeaturesToTrack(prev, maxCorners=25, qualityLevel=0.1, minDistance=10)
-    nextPts, status, err = cv2.calcOpticalFlowPyrLK(prev, next, prevPts, None)
-    return nextPts
+    if prevPts is None: # for example a completely dark frame
+        return np.empty((0, 1, 2), dtype=np.float32)
+    nextPts, status, err = cv2.calcOpticalFlowPyrLK(prev, new, prevPts, None)
+    return nextPts[status.flatten() == 1] # status is 1 only for the points which were found in the new frame
 
-def EuclDist(point):
-    print(point)
-    return np.sqrt(np.sum(point*point))
-    
-def pointsTransformer(nextPts,depthMap, callbrDir):
+def approximateCalibration(width, height, field_of_view=60):
+    '''
+    Used only when the camera has not been calibrated - the center of the image and 
+    a focal length for a usual horizontal field of view, all in pixels
+    '''
+    f = width / (2 * math.tan(math.radians(field_of_view) / 2))
+    return {'cx': width / 2, 'cy': height / 2, 'fx': f, 'fy': f}
+
+def estimateDepth(model, frame, device):
+    '''
+    The model must see the images as they were during the training:
+    - RGB, while OpenCV reads BGR
+    - 640x480, values between 0 and 1
+    - h5py reads the MATLAB file with reversed dimensions, so the training images were [C,W,H] and not [C,H,W]
+    '''
+    height, width = frame.shape[:2]
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    rgb = cv2.resize(rgb, (MODEL_WIDTH, MODEL_HEIGHT))
+    tensor = torch.from_numpy(rgb).float() / 255.0
+    tensor = tensor.permute(2, 1, 0).unsqueeze(0).to(device) # [H,W,C] -> [1,C,W,H]
+    with torch.no_grad():
+        depth = model(tensor)[0][0].cpu().numpy() # [W,H]
+    depth = np.ascontiguousarray(depth.T) # back to [H,W]
+    return cv2.resize(depth, (width, height)) # one depth value for each pixel of the original frame
+
+def pointsTransformer(nextPts, depthMap, callbrDir):
+    height, width = depthMap.shape
+    cx, cy, fx, fy = callbrDir['cx'], callbrDir['cy'], callbrDir['fx'], callbrDir['fy']
     threeD_points = []
     for point in nextPts:
-        y = int(point[0][0]) # column
-        x = int(point[0][1]) # row
-        Z = depthMap[0][0][x][y].item() # the format of the tensor is [B,C,H,W] .item() -> gets us the value behind the tensor
-        cx, cy, fx, fy = callbrDir['cx'], callbrDir['cy'], callbrDir['fx'], callbrDir['fy']
-        transformedPoint = [(x-cx)*Z/fx, (y-cy)*Z/fy, Z]
-        threeD_points.append(transformedPoint)
-    EuclDistances = np.linalg.norm(np.array(threeD_points), axis=1) # gets the distance to  the [x, y, z] point - axis=1 means find the norm per row/point/ 
-    # vectorized_Eucl = np.vectorize(EuclDist) #np.vectorize is a function that returns another function                                                                        
-    # EuclDistances = vectorized_Eucl(np.array(threeD_points)) # but it is applied on every element in the array
+        x = math.floor(point[0][0]) # column
+        y = math.floor(point[0][1]) # row
+        if not (0 <= x < width and 0 <= y < height): # the point has left the image
+            continue
+        Z = float(depthMap[y][x])
+        if Z <= 0: # the model has no meaningful depth here
+            continue
+        threeD_points.append([(x-cx)*Z/fx, (y-cy)*Z/fy, Z])
+    threeD_points = np.array(threeD_points, dtype=float).reshape(-1, 3)
+    EuclDistances = np.linalg.norm(threeD_points, axis=1) # gets the distance to  the [x, y, z] point - axis=1 means find the norm per row/point/ 
     
     sorted_indxs = np.argsort(EuclDistances) # we get the sorted indexes by distance
-    EuclDistances = EuclDistances[sorted_indxs] # rearranges the elements by the given indexes
-    threeD_points = np.array(threeD_points)[sorted_indxs] # so first we sort and get the indexes of the closest points so the point and the closest distance are mapped
-    # array[indexes] - only works with numpy arays if we want to get the elements behind those indexes
-    return threeD_points, EuclDistances
+    # array[indexes] - only works with numpy arrays if we want to get the elements behind those indexes
+    # so the first point is the closest one and the point and its distance are mapped
+    return threeD_points[sorted_indxs], EuclDistances[sorted_indxs]
 
 '''
 A camera integrated class for each camera thread - in the initilization we pass 
@@ -48,90 +74,81 @@ will have the stop_event object - to check on each frame on all the therads whet
 event 'close object' has occured on one on the processes
 '''
 
-class VideoReader:
-    def __init__(self, video_res, out_res,model, eventQueue, id, stop_event, callibrationKit):
+class VideoReader(ABC):
+    def __init__(self, video_res, out_res, model, eventQueue, id, stop_event, callibrationKit, device):
         self.video_res = video_res
         self.out_res = out_res
         self.model = model
         self.eventQueue = eventQueue
         self.id = id
         self.stop_event = stop_event
-        self.callibrationKit = callibrationKit # a dictionary containing the callibration parameters
+        self.callibrationKit = callibrationKit # a dictionary containing the callibration parameters in pixels
+        self.device = device
     
     def video_reader(self, gate_barrier):
+        try:
+            self.process_video(gate_barrier)
+        except Exception:
+            self.stop_event.set() # one camera has failed - the others must not go on alone
+            raise
+        finally:
+            # this camera will not come to the barrier anymore - without abort() the others would wait for it forever
+            gate_barrier.abort()
 
+    def process_video(self, gate_barrier):
         cap = cv2.VideoCapture(self.video_res)
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        fps = cap.get(cv2.CAP_PROP_FPS) # frames per second
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v") # specifying the encoder
-
-        writer = cv2.VideoWriter(
-            self.out_res, fourcc, fps, (width, height)
-        )
-
-        ret, prev_frame = cap.read()
-        h, w, c = prev_frame.shape
-
-        def convertTensor(frame):
-            tensor = torch.permute(torch.Tensor(frame), (2, 0, 1)) # we change the format to be C,H,W
-            final = tensor.unsqueeze(0).cuda() # add one dimension for the batch size and transfer the data to the cuda device where is the model
-            return final
-
-        i = 0
-        while(True):
-            
-            # here we check whether a thread has set the event - does the event/close object/ has occured 
-            if self.stop_event.is_set():
-                return
-            
-            ret, new_frame = cap.read()   
+        writer = None
+        try:
+            ret, prev_frame = cap.read()
             if not ret:
-                break
-            print(i)
-            gate_barrier.wait() # a semaphor to regulate the process of per frame of all threads to be at the same time
-            # if one thread finished with the frameN-1 to wait till the other finishes with frameN-1 and perceed together to frameN
-            result = self.frame_reader(prev_frame, new_frame)
-            tensor = convertTensor(result/255.0)
+                raise RuntimeError(f"Camera-{self.id}: cannot read {self.video_res}")
+            height, width = prev_frame.shape[:2]
+            fps = cap.get(cv2.CAP_PROP_FPS) # frames per second
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v") # specifying the encoder
+            writer = cv2.VideoWriter(self.out_res, fourcc, fps, (width, height))
 
-            '''
-            At first the stationary objects can be on less than 1 meter from us but the idea is to check
-            when druing the movemnet if accidently the object has come closer to us
-            so the point is to check after the first frame - so if a movement has occured
-            it will be detected due to the huge decreasement of the depth map value per that pixel 
-            '''
+            if self.callibrationKit is None:
+                print(f"Camera-{self.id}: no calibration, the distances are approximate")
+                self.callibrationKit = approximateCalibration(width, height)
 
-            with torch.no_grad(): 
-                current = convertTensor(result/255.0)
-                depthMap = self.model(current)
-                # print(self.model)
-                # print(depthMap)
+            while True:
+                # here we check whether a thread has set the event - does the event/close object/ has occured 
+                if self.stop_event.is_set():
+                    return
+
+                ret, new_frame = cap.read()   
+                if not ret:
+                    return
+                try:
+                    gate_barrier.wait() # all the threads process the same frame at the same time
+                    # if one thread has finished with frameN-1 it waits till the others finish with frameN-1 and they proceed together to frameN
+                except threading.BrokenBarrierError:
+                    pass # another camera has finished, so we go on without waiting for it
+
+                result = self.frame_reader(prev_frame, new_frame)
+                depthMap = estimateDepth(self.model, result, self.device)
                 nextPts = pointsCandidates(prev_frame, new_frame) # OpenCV returns the points in the format [column, row]
                 real_points, Edist = pointsTransformer(nextPts, depthMap, self.callibrationKit)
-                # print(nextPts)
-                # print(Edist)
-                if np.any(Edist < 1):
-                    indices = np.where(Edist < 1) # where retursn the indexes of the elements that satisfy given statement
-                    # closePoints = real_points[indxs[indices]]
-                    self.eventQueue.put(f"A close object to camera-{self.id} - points {real_points[0]}")
-                    self.stop_event.set() # here the shared event semaphor is set - so the other threads on
+
+                writer.write(result)
+                if np.any(Edist < THRESHOLD):
+                    # the points are sorted, so the first one is the closest
+                    self.eventQueue.put(f"A close object to camera-{self.id} - {Edist[0]:.2f} m, point {np.round(real_points[0], 2).tolist()}")
+                    self.stop_event.set() # here the shared event is set - so the other threads on
                     # the next iteration will know the event happened
-            
-            # if i == 3:
-            #     break
-            # i += 1
-            writer.write(result)
-            prev_frame = new_frame
-        cap.release()
-        writer.release()  
+                prev_frame = new_frame
+        finally:
+            cap.release()
+            if writer is not None:
+                writer.release()  
        
     @abstractmethod
-    def frame_reader(self, old, new):
+    def frame_reader(self, old_frame, new_frame):
         pass
 
 class Defoggero(VideoReader):
-    def frame_reader(self, frame, old_frame):
-        return Defogger(frame).astype('uint8')
+    def frame_reader(self, old_frame, new_frame):
+        return Defogger(new_frame).astype('uint8')
 
 
 class OptFlow(VideoReader):
@@ -157,7 +174,3 @@ class OptFlow(VideoReader):
                    
         final = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
         return final
-
-# q = queue.Queue()
-# d = Defoggero("/home/users/mms00747/Downloads/out.mp4", "/home/users/mms00747/Downloads/out2.mp4", "/home/users/mms00747/loli/trained_model.pt", q)
-# d.video_reader()
