@@ -651,10 +651,12 @@ For GPU acceleration, install a PyTorch distribution compatible with your CUDA v
 
 ## ▶️ Running the Project
 
-Give one video file for each camera:
+Get the latest version and give one video file for each camera:
 
 ```bash
-python main.py camera0.mp4 camera1.mp4
+git switch main
+git pull
+python main.py video1.mp4 video2.mp4
 ```
 
 | Option          | Meaning                                                   | Default            |
@@ -687,6 +689,9 @@ MULTI-CAMERA-SYSTEM/
 ├── models.py            # networks and training
 ├── convLSTM.py          # experimental ConvLSTM cell
 ├── dataRead.py          # shows the content of the dataset file
+│
+├── tests/smoke_test.py  # runs the program with two generated videos
+├── .github/workflows/check.yml
 │
 ├── trained_model.pt
 ├── best_depthnet.pth
