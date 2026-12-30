@@ -142,11 +142,11 @@ alt="Mihaela Koseva (Михаела Косева) • Sofia University (Софи
 
 # 📹 Multi-Camera Computer Vision System
 
-### Deep Learning-Based Depth Estimation, 3D Reconstruction & Real-Time Proximity Detection
+### Deep Learning-Based Depth Estimation, 3D Reconstruction & Proximity Detection
 
 ## 📌 Project Overview
 
-A multi-camera computer vision system that integrates deep learning and classical computer vision techniques to estimate scene depth, track visual features, reconstruct 3D spatial coordinates, and identify potentially hazardous objects within a predefined proximity range.
+A multi-camera computer vision system that integrates deep learning and classical computer vision techniques to remove fog from the frames, estimate scene depth, track visual features, reconstruct 3D spatial coordinates, and identify potentially hazardous objects within a predefined proximity range.
 
 The system processes multiple video streams concurrently using Python's multithreading capabilities. A convolutional neural network (CNN) predicts pixel-wise depth maps, while camera calibration parameters and optical flow techniques support feature tracking and 3D point reconstruction.
 
@@ -159,14 +159,15 @@ The project combines neural network architectures, geometric computer vision, op
 ## ✨ Key Features
 
 - 🎥 **Multi-Camera Processing** – Concurrent processing of multiple video streams.
+- 🌫️ **Defogging** – Haze removal with the dark channel prior and a guided filter.
 - 🧠 **Deep Learning-Based Depth Estimation** – CNN-based prediction of dense depth maps.
 - 🏗️ **U-Net Architecture** – Encoder-decoder network with convolutional layers and skip connections.
 - 🔬 **Experimental ConvLSTM Architecture** – Exploration of temporal feature modeling.
 - 🎯 **Feature Detection and Tracking** – Detection and tracking of visual feature points.
-- 🌊 **Optical Flow** – Sparse Lucas-Kanade and dense Farneback optical flow.
+- 🌊 **Optical Flow** – Sparse Lucas-Kanade tracking in the main pipeline; dense Farneback flow in the separate class `OptFlow`.
 - 📐 **3D Reconstruction** – Conversion of image coordinates into 3D spatial coordinates using camera intrinsics and estimated depth.
 - 📏 **Euclidean Distance Estimation** – Calculation of spatial distances from camera reference points.
-- 🚨 **Proximity Detection** – Detection events triggered by a configurable 1-meter threshold.
+- 🚨 **Proximity Detection** – Detection events triggered by a 1-meter threshold.
 - ⚡ **Concurrent Execution** – Parallel video processing using Python threading and `ThreadPoolExecutor`.
 - 📡 **Inter-Thread Communication** – Shared queues, synchronization barriers, and event signaling.
 
@@ -180,7 +181,6 @@ The project combines neural network architectures, geometric computer vision, op
 | PyTorch            | Neural network development and training              |
 | OpenCV             | Image processing, feature tracking, and optical flow |
 | NumPy              | Numerical and geometric computations                 |
-| Matplotlib         | Data visualization                                   |
 | h5py               | Dataset loading and HDF5/MATLAB file access          |
 | ThreadPoolExecutor | Concurrent camera processing                         |
 | threading          | Thread synchronization and coordination              |
@@ -245,8 +245,8 @@ The system follows a multi-stage computer vision pipeline, integrating independe
 
 ### Processing Pipeline
 
-1. **Video Acquisition:** Individual camera streams continuously provide image frames.
-2. **Depth Estimation:** A trained CNN predicts depth maps from RGB input frames.
+1. **Video Acquisition:** One video file per camera provides the image frames.
+2. **Defogging and Depth Estimation:** Each frame is cleaned from fog and a trained CNN predicts its depth map.
 3. **Feature Tracking:** Visual feature points are detected and tracked between consecutive frames.
 4. **Motion Estimation:** Optical flow algorithms estimate feature displacement.
 5. **3D Reconstruction:** Tracked image coordinates and depth estimates are transformed into camera-relative 3D coordinates.
@@ -360,9 +360,17 @@ class DepthNet(nn.Module):
 
 The repository also contains additional experimental network implementations:
 
-- `DepthNet1` – Basic encoder-decoder depth estimation network.
-- `DepthNet2` – Lightweight convolutional architecture.
-- `ConvLSTMCell` – Experimental recurrent convolutional module for temporal feature processing.
+- `DepthNet1` – Basic encoder-decoder depth estimation network, not trained.
+- `DepthNet2` – Lightweight convolutional architecture, not trained.
+- `ConvLSTMCell` – Experimental recurrent convolutional module for temporal feature processing, not part of the pipeline.
+
+### Saved Models
+
+| File                | Content                                                                |
+| ------------------- | ---------------------------------------------------------------------- |
+| `trained_model.pt`  | Trained `DepthNet`, used by `main.py`                                  |
+| `best_depthnet.pth` | Trained weights of another variant; its class is not in the repository |
+| `small_model.pt`    | `DepthNet2` with its starting weights, not trained and not used        |
 
 ---
 
@@ -376,6 +384,7 @@ The dataset contains RGB images paired with corresponding ground-truth depth map
 
 ```python
 with h5py.File(file_path, "r") as f:
+    # h5py reads the MATLAB dimensions in reverse order: [N, C, W, H]
     images = torch.from_numpy(f['images'][:]).float()
     depths = torch.from_numpy(f['depths'][:]).float()
 
@@ -442,9 +451,15 @@ for epoch in range(50):
     )
 ```
 
+To train a new model:
+
+```bash
+python models.py nyu_depth_v2_labeled.mat new_model.pt
+```
+
 ### Model Serialization
 
-Trained model parameters are saved using PyTorch:
+The whole trained model is saved using PyTorch:
 
 ```python
 torch.save(model, model_path)
@@ -478,10 +493,12 @@ Sparse optical flow tracks individual feature points between consecutive frames.
 ```python
 nextPts, status, err = cv2.calcOpticalFlowPyrLK(
     prev,
-    next,
+    new,
     prevPts,
     None
 )
+
+nextPts = nextPts[status.flatten() == 1]
 ```
 
 The algorithm estimates the displacement of selected feature points, supporting temporal feature tracking and subsequent geometric reconstruction.
@@ -547,7 +564,9 @@ distance = np.linalg.norm(
 
 The reconstructed points are then evaluated and sorted according to their spatial distance.
 
-**Important:** The depth predictions must be appropriately calibrated or scaled into metric units for the 1-meter threshold to represent a physically meaningful distance.
+Points outside the image and points without a positive depth are skipped.
+
+**Important:** The model was trained on indoor images with depth in meters. Its accuracy has not been measured on other cameras, so the 1-meter threshold is an estimate and not a safety guarantee.
 
 ---
 
@@ -560,9 +579,9 @@ The current implementation uses a **1-meter threshold**.
 ### Detection Logic
 
 ```python
-if np.any(Edist < 1):
+if np.any(Edist < THRESHOLD):
     self.eventQueue.put(
-        f"A close object to camera-{self.id}"
+        f"A close object to camera-{self.id} - {Edist[0]:.2f} m"
     )
 
     self.stop_event.set()
@@ -573,8 +592,8 @@ When a point falls within the configured proximity range:
 1. A proximity detection event is generated.
 2. The event is published to a shared `queue.Queue`.
 3. A shared `threading.Event` is activated.
-4. Other camera-processing threads can observe the stopping signal.
-5. Camera processing can be coordinated through the shared event mechanism.
+4. The other camera threads see the signal at their next frame and stop.
+5. The program prints the messages after all the threads have finished.
 
 This architecture enables communication between independently executing camera-processing threads without requiring direct thread-to-thread interaction.
 
@@ -590,12 +609,13 @@ Multiple camera streams are processed concurrently using Python's `ThreadPoolExe
 gate_barrier = threading.Barrier(N)
 
 with ThreadPoolExecutor(max_workers=N) as executor:
-    for i in range(N):
-        executor.submit(
-            self.defoggers[i].video_reader,
-            gate_barrier
-        )
+    tasks = [
+        executor.submit(d.video_reader, gate_barrier)
+        for d in self.defoggers
+    ]
 ```
+
+When a camera finishes, it releases the barrier, so the other cameras continue without waiting for it.
 
 ### Concurrency Components
 
@@ -622,7 +642,7 @@ cd MULTI-CAMERA-SYSTEM
 Install the required Python packages:
 
 ```bash
-pip install numpy opencv-python matplotlib torch h5py
+pip install numpy opencv-python torch h5py
 ```
 
 For GPU acceleration, install a PyTorch distribution compatible with your CUDA version and hardware configuration.
@@ -631,21 +651,28 @@ For GPU acceleration, install a PyTorch distribution compatible with your CUDA v
 
 ## ▶️ Running the Project
 
-Before execution, configure the following parameters in the main application:
-
-- Input video sources and camera paths.
-- Output video paths.
-- Trained depth estimation model checkpoint.
-- Camera intrinsic calibration parameters.
-- Dataset and model file locations.
-
-Run the application:
+Give one video file for each camera:
 
 ```bash
-python main.py
+python main.py camera0.mp4 camera1.mp4
 ```
 
-> **Configuration Note:** The current implementation contains environment-specific local file paths. These should be updated to match the target execution environment before running the application.
+| Option          | Meaning                                                   | Default            |
+| --------------- | --------------------------------------------------------- | ------------------ |
+| `--model`       | Trained depth estimation model                            | `trained_model.pt` |
+| `--calibration` | JSON file with the intrinsic parameters of each camera    | approximate values |
+| `--output-dir`  | Folder for the processed videos, one file for each camera | `output`           |
+
+The calibration file holds one entry per camera, in pixels. The numbers below are only an example:
+
+```json
+[
+  {"cx": 320, "cy": 240, "fx": 520, "fy": 520},
+  {"cx": 320, "cy": 240, "fx": 520, "fy": 520}
+]
+```
+
+> **Configuration Note:** Without a calibration file the program assumes a horizontal field of view of 60 degrees, and the distances are approximate. A GPU is used when it is available.
 
 ---
 
@@ -654,14 +681,16 @@ python main.py
 ```text
 MULTI-CAMERA-SYSTEM/
 │
-├── best_depth.py
-├── convLSTM.py
-├── dataLoader.py
-├── main.py
-├── metrics.py
-├── small_model.pth
-├── trained_model.pth
-├── video_reader.py
+├── main.py              # starts one thread per camera
+├── video_reader.py      # frames, depth, tracking, 3D points, alert
+├── defogger.py          # fog removal
+├── models.py            # networks and training
+├── convLSTM.py          # experimental ConvLSTM cell
+├── dataRead.py          # shows the content of the dataset file
+│
+├── trained_model.pt
+├── best_depthnet.pth
+├── small_model.pt
 │
 └── README.md
 ```

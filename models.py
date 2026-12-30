@@ -1,11 +1,9 @@
+import argparse
 import numpy as np
-import cv2 as cv2
 import torch
-import matplotlib.pyplot as plt
 import torch.nn as nn
 import h5py # library for reading binary files
 import torch.optim as optim
-import torch.nn.functional as F
 
 '''
 Transposed convolution -> the inverse convolution from [H, W] input we get [2H, 2W]
@@ -15,15 +13,16 @@ and if we want from 32 to get 16 channels - for each of the 16th filters we sum 
 for the previous 32 channels and the sum we multiply it by the kernel
 '''
 def ConvTranspose(matrix, kernel):
+    # matrix - [N, C, H, W], kernel - [C, C1, 2, 2], the same shapes as in nn.ConvTranspose2d with stride=2
     N, C, H, W = matrix.shape
-    C1 = C // 2
+    C1 = kernel.shape[1]
     new_matrix = np.zeros([N, C1, 2*H, 2*W])
     for n in range(N):
         for i in range(H):
             for j in range(W):
-                p = np.sum(matrix[n][:][i][j])
-                new_matrix[2*i:2*i+1][2*j:2*j+1] = p* kernel
-    new_matrix = [kernel*matrix[i][j] for i in range(H) for j in range(W)]
+                # each input channel multiplies its own kernel and we sum over the input channels
+                block = np.tensordot(matrix[n, :, i, j], kernel, axes=1) # [C1, 2, 2]
+                new_matrix[n, :, 2*i:2*i+2, 2*j:2*j+2] = block
     return new_matrix
 
 ''' 
@@ -31,11 +30,11 @@ U-Net architecture to capture also the finer details
 but also capture the big picture - we can test two architectures
 one with skip connections and one without
 '''
-# First model
+# First model - without skip connections
 class Encoder(nn.Module):
     def __init__(self):
         super().__init__()
-        self.encoder = nn.Sequential([
+        self.encoder = nn.Sequential(
             nn.Conv2d(3, 6, kernel_size=3, padding=1),
             nn.ReLU(),        
             nn.AvgPool2d(kernel_size=2),
@@ -43,7 +42,7 @@ class Encoder(nn.Module):
             nn.Conv2d(6, 4, kernel_size=3, padding=1),
             nn.ReLU(),
             nn.AvgPool2d(kernel_size=2)
-                ])
+                )
         
     def forward(self, x):
         return self.encoder(x)
@@ -52,17 +51,17 @@ class Encoder(nn.Module):
 class Decoder(nn.Module):
     def __init__(self):
         super().__init__()
-        self.decoder = nn.Sequential([
+        self.decoder = nn.Sequential(
             nn.Upsample(scale_factor=2, mode='bilinear',align_corners=True),        
             nn.Conv2d(4, 6, kernel_size=3, padding=1),
             nn.ReLU(),
             nn.Upsample(scale_factor=2, mode='bilinear',align_corners=True), 
-            nn.Conv2d(6, 3, kernel_size=3, padding=1),
-            nn.ReLU(),
-                ])
+            nn.Conv2d(6, 1, kernel_size=3, padding=1), # one channel - the depth
+            nn.ReLU()
+                )
         
-    def forward(self, x, skip):
-        return self.decoder(x) + skip
+    def forward(self, x):
+        return self.decoder(x)
 
 class DepthNet1(nn.Module):
     def __init__(self, encoder : nn.Module, decoder : nn.Module):
@@ -71,12 +70,12 @@ class DepthNet1(nn.Module):
         self.decoder = decoder
         
     def forward(self, x):
-        out = self.encoder.forwrad(x)
-        out = self.decoder.f(out)
+        out = self.encoder(x)
+        out = self.decoder(out)
         return out
 
 
-# Second model - using skip connections
+# Second model - a smaller network, the skip connections are switched off
 class DepthNet2(nn.Module):
     def __init__(self):
         super().__init__()
@@ -102,7 +101,7 @@ class DepthNet2(nn.Module):
         out1 = self.relu1(self.conv1(x))
         out2 = self.relu2(self.conv2(self.avg1(out1)))
 
-        # skip connection
+        # the skip connections would be here
         out3 = self.up1(self.avg2(out2)) # + out2
         out = self.up2(self.relu3(self.conv3(out3))) # + out1
         out = self.relu4(self.conv4(out))
@@ -198,13 +197,12 @@ class DepthNet(nn.Module):
         return final
 
 def train_model(model: nn.Module, file_path, model_path):
-    file = "/home/users/mms00747/Downloads/nyu_depth_v2_labeled.mat"
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     with h5py.File(file_path, "r") as f:
         images = torch.from_numpy(f['images'][:]).float() # [:] - means get all the data from the file
         depths = torch.from_numpy(f['depths'][:]).float()
 
-        depths = depths.unsqueeze(1) # means add one dimension on the first index from [N,H,W] -> we get [N,1,H,W] 
+        depths = depths.unsqueeze(1) # means add one dimension on the first index from [N,W,H] -> we get [N,1,W,H] - h5py reverses the MATLAB dimensions
                                     # so the output size will match the ConvLayer output which is [N,C,H,W] just the depth
                                     # map will have one channel
 
@@ -237,7 +235,11 @@ def train_model(model: nn.Module, file_path, model_path):
             all_photos = len(images)
         print(f"Epoch {epoch + 1}: {(total_loss/all_photos):.3f}")
     torch.save(model, model_path)
-model = DepthNet2()
-torch.save(model, "small_model.pt")
-# model = DepthNet()
-# train_model(model, "/home/users/mms00747/Downloads/nyu_depth_v2_labeled.mat", "trained_model.pt")
+
+# training: python models.py nyu_depth_v2_labeled.mat new_model.pt
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Train DepthNet on NYU Depth V2")
+    parser.add_argument("dataset", help="path to nyu_depth_v2_labeled.mat")
+    parser.add_argument("model_path", help="where to save the trained model")
+    args = parser.parse_args()
+    train_model(DepthNet(), args.dataset, args.model_path)

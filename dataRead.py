@@ -1,12 +1,10 @@
-import numpy as np
-import cv2 
-import matplotlib.pyplot as plt
-import os
+import sys
 import h5py # library for reading binary files
 
-file = "/home/users/mms00747/Downloads/nyu_depth_v2_labeled.mat"
-with h5py.File(file, "r") as f:
-    images = f['images']
-    depths = f['depths']
-    print(images)
-
+# shows what is inside the NYU Depth V2 file: python dataRead.py nyu_depth_v2_labeled.mat
+if __name__ == "__main__":
+    with h5py.File(sys.argv[1], "r") as f:
+        images = f['images']
+        depths = f['depths']
+        print(images)
+        print(depths)
