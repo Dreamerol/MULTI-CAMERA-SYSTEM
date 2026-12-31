@@ -144,6 +144,8 @@ alt="Mihaela Koseva (Михаела Косева) • Sofia University (Софи
 
 ### Deep Learning-Based Depth Estimation, 3D Reconstruction & Proximity Detection
 
+[![Check that the program runs](https://github.com/Dreamerol/MULTI-CAMERA-SYSTEM/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Dreamerol/MULTI-CAMERA-SYSTEM/actions/workflows/check.yml)
+
 ## 📌 Project Overview
 
 A multi-camera computer vision system that integrates deep learning and classical computer vision techniques to remove fog from the frames, estimate scene depth, track visual features, reconstruct 3D spatial coordinates, and identify potentially hazardous objects within a predefined proximity range.
